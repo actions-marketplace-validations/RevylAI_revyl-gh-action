@@ -53,6 +53,18 @@ function parseArgs() {
   return parsed
 }
 
+function warnWhenKeyExpiresSoon(expiresAt) {
+  if (typeof expiresAt !== 'string' || Number.isNaN(Date.parse(expiresAt))) {
+    return
+  }
+  const message = `This Revyl API key expires on ${new Date(expiresAt).toISOString().slice(0, 10)}. Create a replacement in Revyl Settings (Personal API keys, or Organization → Org API keys for an org key) and update REVYL_API_KEY before then.`
+  if (process.env.GITHUB_ACTIONS === 'true') {
+    console.log(`::warning title=Revyl API key expires soon::${message}`)
+  } else {
+    console.warn(`⚠ ${message}`)
+  }
+}
+
 function streamUpload(filePath, appId, version, apiKey) {
   return new Promise((resolve, reject) => {
     const fileName = path.basename(filePath)
@@ -87,6 +99,7 @@ function streamUpload(filePath, appId, version, apiKey) {
     }
 
     const req = client.request(options, res => {
+      warnWhenKeyExpiresSoon(res.headers['x-revyl-key-expires-at'])
       let body = ''
       res.on('data', chunk => (body += chunk))
       res.on('end', () => {

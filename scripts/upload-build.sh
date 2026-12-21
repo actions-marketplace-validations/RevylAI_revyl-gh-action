@@ -16,6 +16,7 @@ BACKEND_URL="${REVYL_BACKEND_URL:-https://backend.revyl.ai}"
 
 # Colors
 RED='\033[0;31m'
+YELLOW='\033[0;33m'
 GREEN='\033[0;32m'
 BLUE='\033[0;34m'
 NC='\033[0m'
@@ -71,14 +72,28 @@ echo "   Version: $VERSION"
 echo "   App ID: $APP_ID"
 echo ""
 
+RESPONSE_HEADERS=$(mktemp)
+trap 'rm -f "$RESPONSE_HEADERS"' EXIT
+
 # Upload using stream-upload endpoint
 RESPONSE=$(curl -s -w "\n%{http_code}" \
+    -D "$RESPONSE_HEADERS" \
     -X POST "${BACKEND_URL}/api/v1/apps/${BUILD_VAR_ID}/builds/stream-upload?version=${VERSION}" \
     -H "Authorization: Bearer ${REVYL_API_KEY}" \
     -F "file=@${FILE_PATH}")
 
 HTTP_CODE=$(echo "$RESPONSE" | tail -n1)
 BODY=$(echo "$RESPONSE" | sed '$d')
+
+KEY_EXPIRES_AT=$(tr -d '\r' < "$RESPONSE_HEADERS" | awk -F': *' 'tolower($1) == "x-revyl-key-expires-at" { print $2; exit }')
+if [ -n "$KEY_EXPIRES_AT" ]; then
+    KEY_EXPIRY_MESSAGE="This Revyl API key expires on ${KEY_EXPIRES_AT%%T*}. Create a replacement in Revyl Settings (Personal API keys, or Organization → Org API keys for an org key) and update REVYL_API_KEY before then."
+    if [ "$GITHUB_ACTIONS" = "true" ]; then
+        echo "::warning title=Revyl API key expires soon::$KEY_EXPIRY_MESSAGE"
+    else
+        echo -e "${YELLOW}⚠ $KEY_EXPIRY_MESSAGE${NC}"
+    fi
+fi
 
 if [ "$HTTP_CODE" = "200" ]; then
     BUILD_ID=$(echo "$BODY" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
