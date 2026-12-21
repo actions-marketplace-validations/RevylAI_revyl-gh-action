@@ -61,6 +61,15 @@
   `retries` keep working and get a deprecation warning. The input will be
   removed in a future major release, so remove it from your workflows.
 
+### Changes
+
+- The actions warn (`::warning::`) when Revyl reports that the API key expires
+  within 14 days, so a key is replaced before CI starts failing. `run-test` and
+  `run-workflow` get the warning from the Revyl CLI, and `upload-build` reads it
+  from the API response. Revyl reports an expiry only for org API keys and
+  personal keys limited to one organization; a key created before those, or
+  one that never expires, gets no warning.
+
 ### Fixes
 
 - `run-test` and `run-workflow` no longer report a usage notice as the run's

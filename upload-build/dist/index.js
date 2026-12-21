@@ -32089,6 +32089,9 @@ const path = __nccwpck_require__(6928)
 const { readGithubEventPayload, detectGithubBranch } = __nccwpck_require__(6474)
 
 const BACKEND_URL_RUN_PATTERN = /\/+$/
+const KEY_EXPIRES_AT_HEADER = 'x-revyl-key-expires-at'
+
+let keyExpiryWarned = false
 
 
 function splitRepository(repository) {
@@ -32168,6 +32171,27 @@ function collectGithubActionsMetadata(
   autoMetadata.ci_build_attempt = process.env.GITHUB_RUN_ATTEMPT
 
   return autoMetadata
+}
+
+/**
+ * Warns once per run when the backend reports that the API key expires within
+ * 14 days, so the notice shows up in the workflow's annotations.
+ * @param {object} response A typed response from @actions/http-client.
+ */
+function warnWhenKeyExpiresSoon(response) {
+  const expiresAt = response?.headers?.[KEY_EXPIRES_AT_HEADER]
+  if (
+    keyExpiryWarned ||
+    typeof expiresAt !== 'string' ||
+    Number.isNaN(Date.parse(expiresAt))
+  ) {
+    return
+  }
+  keyExpiryWarned = true
+  core.warning(
+    `This Revyl API key expires on ${new Date(expiresAt).toISOString().slice(0, 10)}. Create a replacement in Revyl Settings (Personal API keys, or Organization → Org API keys for an org key) and update the REVYL_API_KEY secret before then.`,
+    { title: 'Revyl API key expires soon' }
+  )
 }
 
 function apiErrorMessage(error) {
@@ -32383,6 +32407,7 @@ async function run() {
         `${backendUrl}${fromUrlEndpoint}`,
         fromUrlBody
       )
+      warnWhenKeyExpiresSoon(fromUrlRes)
 
       if (fromUrlRes.statusCode !== 200) {
         const errorMsg =
@@ -32455,6 +32480,7 @@ async function run() {
         `${backendUrl}${uploadUrlEndpoint}?${uploadUrlParams}`,
         {}
       )
+      warnWhenKeyExpiresSoon(uploadUrlRes)
 
       if (uploadUrlRes.statusCode !== 200) {
         const errorMsg =
